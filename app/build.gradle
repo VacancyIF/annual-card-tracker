@@ -10,8 +10,28 @@ android {
         applicationId "com.vacancyif.cardtracker"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        
+        // 【核心优化】自动读取 GitHub Actions 的构建序号作为版本号
+        if (System.getenv("GITHUB_RUN_NUMBER") != null) {
+            versionCode System.getenv("GITHUB_RUN_NUMBER").toInteger()
+            versionName "1.0." + System.getenv('GITHUB_RUN_NUMBER')
+        } else {
+            versionCode 1
+            versionName "1.0"
+        }
+    }
+
+    // 【核心优化】配置固定签名
+    signingConfigs {
+        release {
+            // 只有在 CI 环境且配置了环境变量时才启用，防止本地运行报错
+            if (System.getenv("KEY_ALIAS") != null) {
+                storeFile file("release.keystore")
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -20,7 +40,12 @@ android {
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            // 如果存在环境变量则使用 release 签名，否则回退到 debug 签名
+            if (System.getenv("KEY_ALIAS") != null) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
     }
 

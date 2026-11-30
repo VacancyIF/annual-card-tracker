@@ -36,12 +36,24 @@ jobs:
           unzip -q gradle-8.7-bin.zip
           echo "$PWD/gradle-8.7/bin" >> "$GITHUB_PATH"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      # 【核心优化】将 Base64 还原为签名文件
+      - name: Decode Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > app/release.keystore
+
+      # 【核心优化】使用 release 模式打包，并传入签名密码环境变量
+      - name: Build Release APK
+        env:
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk annual-card-tracker.apk
+          cp app/build/outputs/apk/release/app-release.apk annual-card-tracker.apk
           ls -lh annual-card-tracker.apk
 
       - name: Publish release asset

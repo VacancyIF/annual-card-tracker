@@ -8,7 +8,7 @@
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0f172a;color:#e2e8f0;padding:16px;padding-bottom:80px}
   .card{background:#1e293b;border-radius:16px;padding:16px;margin-bottom:16px;border:1px solid #334155;box-shadow:0 4px 20px rgba(0,0,0,0.3)}
-  .card h2{font-size:18px;font-weight:600;margin-bottom:12px;color:#f1f5f9;display:flex;align-items:center;gap:8px}
+  .card h2{font-size:18px;font-weight:600;margin-bottom:12px;color:#f1f5f9;display:flex;align-items:center;justify-content:space-between}
   .badge{font-size:12px;padding:2px 8px;border-radius:999px;font-weight:500}
   .badge.active{background:#05966920;color:#34d399;border:1px solid #05966940}
   .badge.expired{background:#dc262620;color:#f87171;border:1px solid #dc262640}
@@ -30,8 +30,10 @@
   .type-btn.active{background:#0ea5e920;color:#38bdf8;border-color:#0ea5e9}
   .form-group{margin-bottom:12px}
   .form-group label{display:block;font-size:13px;color:#94a3b8;margin-bottom:6px}
-  .form-group input{width:100%;padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:15px;outline:none}
-  .form-group input:focus{border-color:#0ea5e9}
+  .form-group input, .form-group select{width:100%;padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;color:#e2e8f0;font-size:15px;outline:none;appearance:none}
+  .form-group input:focus, .form-group select:focus{border-color:#0ea5e9}
+  .form-row{display:flex;gap:12px}
+  .form-row .form-group{flex:1}
   .progress-bar{width:100%;height:8px;background:#0f172a;border-radius:999px;overflow:hidden;margin-top:8px;border:1px solid #334155}
   .progress-fill{height:100%;background:linear-gradient(90deg,#0ea5e9,#06b6d4);border-radius:999px;transition:width 0.3s}
   .record-list{max-height:240px;overflow-y:auto}
@@ -40,11 +42,13 @@
   .record-info{font-size:14px}
   .record-type{font-size:12px;color:#94a3b8;margin-top:2px}
   .del-btn{font-size:12px;color:#f87171;background:none;border:none;cursor:pointer;padding:4px 8px}
-  .chart-container{width:100%;height:200px;margin:8px 0}
-  .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .chart-row .chart-container{height:160px}
   
-  /* 【核心修改】强制 canvas 撑满容器并消除底部白边 */
+  /* 图表容器 */
+  .chart-container{width:100%;height:180px;margin:8px 0;position:relative}
+  .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .chart-row .chart-container{height:150px}
+  
+  /* 【核心修复】强制 canvas 撑满容器 */
   canvas { display: block; width: 100% !important; height: 100% !important; }
 
   .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
@@ -56,9 +60,6 @@
   .modal h3{font-size:18px;margin-bottom:16px;color:#f1f5f9}
   .modal-actions{display:flex;gap:10px;margin-top:16px}
   .modal-actions button{flex:1}
-  .tabs{display:flex;gap:8px;margin-bottom:16px}
-  .tab{flex:1;padding:10px;text-align:center;border-radius:10px;background:#0f172a;border:1px solid #334155;color:#94a3b8;font-size:14px;cursor:pointer}
-  .tab.active{background:#0ea5e920;color:#38bdf8;border-color:#0ea5e9}
   .page.hidden{display:none}
 </style>
 </head>
@@ -78,11 +79,11 @@
     </h2>
     <div class="grid">
       <div class="stat-item">
-        <div class="stat-label">已过天数</div>
+        <div class="stat-label">已使用天数</div>
         <div class="stat-value" id="passedDays">0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">剩余天数</div>
+        <div class="stat-label">剩余有效天数</div>
         <div class="stat-value" id="remainDays">0</div>
       </div>
     </div>
@@ -96,26 +97,26 @@
   </div>
 
   <div class="card">
-    <h2>成本统计</h2>
+    <h2>数据统计</h2>
     <div class="grid">
       <div class="stat-item">
-        <div class="stat-label">到访次数</div>
+        <div class="stat-label">已打卡次数</div>
         <div class="stat-value" id="totalVisits">0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">累计人次</div>
+        <div class="stat-label">累计人次 (按项目)</div>
         <div class="stat-value" id="totalPersonTimes">0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">实际单次成本</div>
+        <div class="stat-label">当前单次成本</div>
         <div class="stat-value green" id="actualCostPer">¥0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">累计节省</div>
+        <div class="stat-label">已省金额</div>
         <div class="stat-value green" id="totalSaved">¥0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">预计全周期次数</div>
+        <div class="stat-label">预计总打卡次数</div>
         <div class="stat-value" id="estimatedVisits">0</div>
       </div>
       <div class="stat-item">
@@ -137,8 +138,9 @@
 
   <div class="card">
     <h2>统计图表</h2>
+    <!-- 替换了无意义的柱状图，改为累计打卡趋势图 -->
     <div class="chart-container">
-      <canvas id="monthChart"></canvas>
+      <canvas id="trendChart"></canvas>
     </div>
     <div class="chart-row">
       <div class="chart-container">
@@ -176,6 +178,23 @@
       <label>有效期（月）</label>
       <input type="number" id="inputDuration" value="12" min="1">
     </div>
+    
+    <!-- 新增计划频率 -->
+    <div class="form-row">
+      <div class="form-group">
+        <label>计划频率</label>
+        <select id="inputPlanType" onchange="togglePlanCount()">
+          <option value="daily">每天去</option>
+          <option value="weekly">每周</option>
+          <option value="monthly">每月</option>
+        </select>
+      </div>
+      <div class="form-group" id="planCountGroup" style="display:none;">
+        <label>频次（次）</label>
+        <input type="number" id="inputPlanCount" value="3" min="1">
+      </div>
+    </div>
+
     <div class="form-group">
       <label>年卡总价（元）</label>
       <input type="number" id="inputTotalPrice" value="2000" min="0">
@@ -231,6 +250,8 @@ var config = {
   name: "游泳健身年卡",
   startDate: "2026-01-01",
   durationMonths: 12,
+  planType: "weekly", // daily, weekly, monthly
+  planCount: 3,       // 每周/每月几次
   totalPrice: 2000,
   singlePrice: 50
 };
@@ -240,13 +261,11 @@ var currentType = "gym";
 var modalType = "gym";
 var checkinCooldown = false;
 
-// 解析本地日期（修复时区bug）
 function parseDate(str) {
   var parts = str.split("-");
   return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
 }
 
-// 格式化日期
 function formatDate(d) {
   var y = d.getFullYear();
   var m = String(d.getMonth() + 1).padStart(2, "0");
@@ -254,40 +273,54 @@ function formatDate(d) {
   return y + "-" + m + "-" + day;
 }
 
-// 计算天数差
 function daysDiff(a, b) {
   var ms = b.getTime() - a.getTime();
   return Math.floor(ms / (1000 * 60 * 60 * 24));
 }
 
-// 获取今天0点
 function getToday() {
   var now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-// 加载数据
 function loadData() {
   try {
     var savedConfig = localStorage.getItem("card_config");
-    if (savedConfig) config = JSON.parse(savedConfig);
+    if (savedConfig) {
+      config = Object.assign(config, JSON.parse(savedConfig));
+    }
     var savedRecords = localStorage.getItem("card_records");
     if (savedRecords) records = JSON.parse(savedRecords);
   } catch(e) {}
   
-  // 填充设置表单
   document.getElementById("inputName").value = config.name;
   document.getElementById("inputStartDate").value = config.startDate;
   document.getElementById("inputDuration").value = config.durationMonths;
+  document.getElementById("inputPlanType").value = config.planType || "weekly";
+  document.getElementById("inputPlanCount").value = config.planCount || 3;
   document.getElementById("inputTotalPrice").value = config.totalPrice;
   document.getElementById("inputSinglePrice").value = config.singlePrice;
+  
+  togglePlanCount();
 }
 
-// 保存配置
+// 控制计划频率输入框的显示隐藏
+function togglePlanCount() {
+  var type = document.getElementById("inputPlanType").value;
+  var group = document.getElementById("planCountGroup");
+  if (type === "daily") {
+    group.style.display = "none";
+  } else {
+    group.style.display = "block";
+  }
+}
+
 function saveSettings() {
   config.name = document.getElementById("inputName").value || "年卡";
   config.startDate = document.getElementById("inputStartDate").value;
   config.durationMonths = parseInt(document.getElementById("inputDuration").value) || 12;
+  config.planType = document.getElementById("inputPlanType").value;
+  config.planCount = parseInt(document.getElementById("inputPlanCount").value) || 1;
   config.totalPrice = parseFloat(document.getElementById("inputTotalPrice").value) || 0;
   config.singlePrice = parseFloat(document.getElementById("inputSinglePrice").value) || 0;
   
@@ -298,12 +331,9 @@ function saveSettings() {
   showHome();
 }
 
-// 计算所有统计
 function compute() {
   var today = getToday();
   var start = parseDate(config.startDate);
-  
-  // 计算结束日期
   var end = new Date(start);
   end.setMonth(end.getMonth() + config.durationMonths);
   
@@ -311,29 +341,24 @@ function compute() {
   var passed = daysDiff(start, today);
   var remain = daysDiff(today, end);
   
-  // 状态判断
   var status = "active";
   if (passed < 0) status = "pending";
   else if (remain <= 0) status = "expired";
   
-  // 更新状态徽章
   var badge = document.getElementById("statusBadge");
   badge.className = "badge " + status;
   if (status === "active") badge.textContent = "生效中";
   else if (status === "expired") badge.textContent = "已过期";
   else badge.textContent = "未生效";
   
-  // 更新天数
   document.getElementById("passedDays").textContent = Math.max(0, passed);
   document.getElementById("remainDays").textContent = Math.max(0, remain);
   document.getElementById("startDateText").textContent = config.startDate;
   document.getElementById("endDateText").textContent = formatDate(end);
   
-  // 进度条
   var progress = totalDays > 0 ? (Math.max(0, Math.min(1, passed / totalDays)) * 100) : 0;
   document.getElementById("progressBar").style.width = progress + "%";
   
-  // 记录统计
   var visits = records.length;
   var personTimes = 0;
   for (var i = 0; i < records.length; i++) {
@@ -343,10 +368,23 @@ function compute() {
   document.getElementById("totalVisits").textContent = visits;
   document.getElementById("totalPersonTimes").textContent = personTimes;
   
-  // 成本计算
+  // 【核心更新】预计全周期次数及单次成本计算
   var actualPer = visits > 0 ? config.totalPrice / visits : 0;
   var saved = personTimes * config.singlePrice - config.totalPrice;
-  var estimatedVisits = passed > 0 ? Math.round(visits / passed * totalDays) : 0;
+  
+  // 计算剩余时间的计划频率
+  var remainVisits = 0;
+  if (remain > 0) {
+    if (config.planType === "daily") {
+      remainVisits = remain;
+    } else if (config.planType === "weekly") {
+      remainVisits = (remain / 7) * config.planCount;
+    } else if (config.planType === "monthly") {
+      remainVisits = (remain / 30.44) * config.planCount; // 30.44 是平均每月天数
+    }
+  }
+  
+  var estimatedVisits = Math.round(visits + remainVisits);
   var estimatedPer = estimatedVisits > 0 ? config.totalPrice / estimatedVisits : 0;
   
   document.getElementById("actualCostPer").textContent = "¥" + actualPer.toFixed(2);
@@ -357,7 +395,6 @@ function compute() {
   document.getElementById("cardName").textContent = config.name;
 }
 
-// 选择打卡类型
 function selectType(type) {
   currentType = type;
   var btns = document.querySelectorAll(".type-btn[data-type]");
@@ -374,7 +411,6 @@ function selectModalType(type) {
   }
 }
 
-// 显示打卡弹窗
 function showCheckinModal() {
   document.getElementById("checkinDate").value = formatDate(getToday());
   selectModalType(currentType);
@@ -385,7 +421,6 @@ function hideCheckinModal() {
   document.getElementById("checkinModal").classList.add("hidden");
 }
 
-// 执行打卡
 function doCheckin() {
   if (checkinCooldown) return;
   
@@ -404,7 +439,6 @@ function doCheckin() {
   
   localStorage.setItem("card_records", JSON.stringify(records));
   
-  // 冷却防误触
   checkinCooldown = true;
   var btn = document.getElementById("confirmCheckinBtn");
   btn.disabled = true;
@@ -421,7 +455,6 @@ function doCheckin() {
   }, 1000);
 }
 
-// 删除记录
 function deleteRecord(index) {
   showConfirm("删除记录", "确定要删除这条记录吗？", function() {
     records.splice(index, 1);
@@ -432,7 +465,6 @@ function deleteRecord(index) {
   });
 }
 
-// 渲染记录列表
 function renderRecords() {
   var list = document.getElementById("recordList");
   if (records.length === 0) {
@@ -454,7 +486,6 @@ function renderRecords() {
   list.innerHTML = html;
 }
 
-// 确认弹窗
 var confirmCallback = null;
 function showConfirm(title, text, cb) {
   document.getElementById("confirmTitle").textContent = title;
@@ -473,7 +504,6 @@ function hideConfirm() {
   confirmCallback = null;
 }
 
-// 清空记录
 function clearRecords() {
   showConfirm("清空记录", "确定要清空所有打卡记录吗？此操作不可恢复。", function() {
     records = [];
@@ -484,7 +514,6 @@ function clearRecords() {
   });
 }
 
-// 导出备份
 function exportData() {
   var data = JSON.stringify({config: config, records: records}, null, 2);
   var blob = new Blob([data], {type: "application/json"});
@@ -496,7 +525,6 @@ function exportData() {
   URL.revokeObjectURL(url);
 }
 
-// 页面切换
 function showSettings() {
   document.getElementById("page-home").classList.add("hidden");
   document.getElementById("page-settings").classList.remove("hidden");
@@ -507,9 +535,8 @@ function showHome() {
   document.getElementById("page-home").classList.remove("hidden");
 }
 
-// 渲染图表
 function renderCharts() {
-  renderMonthChart();
+  renderTrendChart();
   renderTypeChart();
   renderCostChart();
 }
@@ -520,14 +547,12 @@ function getCanvasCtx(canvas) {
   var dpr = window.devicePixelRatio || 1;
   var rect = canvas.getBoundingClientRect();
   
-  // 如果宽度为0（可能元素还没显示），给个默认值
   var w = rect.width || canvas.parentElement.offsetWidth || 300;
   var h = rect.height || canvas.parentElement.offsetHeight || 200;
   
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   
-  // 【核心修复】重置变换矩阵，解决多次渲染放大偏移的问题
   ctx.setTransform(1, 0, 0, 1, 0, 0); 
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, w, h);
@@ -535,59 +560,87 @@ function getCanvasCtx(canvas) {
   return { ctx: ctx, w: w, h: h };
 }
 
-// 月度趋势图
-function renderMonthChart() {
-  var canvas = document.getElementById("monthChart");
+// 累计打卡趋势图 (替换原来的月度柱状图)
+function renderTrendChart() {
+  var canvas = document.getElementById("trendChart");
   var c = getCanvasCtx(canvas);
   var ctx = c.ctx, w = c.w, h = c.h;
   
-  // 按月份统计
-  var monthData = {};
-  for (var i = 0; i < records.length; i++) {
-    var m = records[i].date.substring(0, 7);
-    monthData[m] = (monthData[m] || 0) + 1;
-  }
-  
-  var months = Object.keys(monthData).sort();
-  if (months.length === 0) {
+  if (records.length < 2) {
     ctx.fillStyle = "#64748b";
     ctx.font = "14px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("暂无数据", w/2, h/2);
+    ctx.fillText("数据不足，多打几次卡试试", w/2, h/2);
     return;
   }
+
+  // 按照日期升序排列记录
+  var sortedRecords = [...records].sort((a, b) => new Date(a.date) - new Date(b.date));
   
-  var maxVal = Math.max.apply(null, Object.values(monthData));
-  // 修改了宽度计算公式，使用 w 而不是 w/2
-  var barW = (w - 40) / months.length - 8;
-  var chartH = h - 40;
+  var startDate = new Date(sortedRecords[0].date);
+  var endDate = new Date(sortedRecords[sortedRecords.length - 1].date);
+  var totalDays = Math.max(1, (endDate - startDate) / (1000 * 60 * 60 * 24));
   
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "11px sans-serif";
-  ctx.textAlign = "center";
+  var paddingLeft = 30;
+  var paddingRight = 20;
+  var paddingTop = 20;
+  var paddingBottom = 20;
+  var chartW = w - paddingLeft - paddingRight;
+  var chartH = h - paddingTop - paddingBottom;
+  var maxVisits = sortedRecords.length;
+
+  // 绘制坐标轴
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(paddingLeft, paddingTop);
+  ctx.lineTo(paddingLeft, paddingTop + chartH);
+  ctx.lineTo(paddingLeft + chartW, paddingTop + chartH);
+  ctx.stroke();
+
+  // 绘制折线
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
   
-  for (var j = 0; j < months.length; j++) {
-    var val = monthData[months[j]];
-    var barH = (val / maxVal) * chartH;
-    var x = 20 + j * (barW + 8);
-    var y = chartH - barH + 20;
+  for (var i = 0; i < sortedRecords.length; i++) {
+    var rDate = new Date(sortedRecords[i].date);
+    var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
+    var x = paddingLeft + (dayOffset / totalDays) * chartW;
+    // Y轴倒置，累计次数越多越高
+    var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
     
-    var gradient = ctx.createLinearGradient(0, y, 0, y + barH);
-    gradient.addColorStop(0, "#0ea5e9");
-    gradient.addColorStop(1, "#06b6d4");
-    ctx.fillStyle = gradient;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // 画点
+  ctx.fillStyle = "#34d399";
+  for (var i = 0; i < sortedRecords.length; i++) {
+    var rDate = new Date(sortedRecords[i].date);
+    var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
+    var x = paddingLeft + (dayOffset / totalDays) * chartW;
+    var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
     
     ctx.beginPath();
-    ctx.roundRect(x, y, barW, barH, 4);
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
     ctx.fill();
-    
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(months[j].substring(5), x + barW/2, chartH + 35);
-    ctx.fillText(val, x + barW/2, y - 4);
   }
+
+  // 标签
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "10px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("次数", 5, paddingTop + 10);
+  ctx.fillText(maxVisits, 5, paddingTop + 8);
+  ctx.fillText("0", 5, paddingTop + chartH);
+  
+  ctx.textAlign = "right";
+  ctx.fillText(sortedRecords[0].date.substring(5), paddingLeft + 10, h - 5);
+  ctx.fillText(sortedRecords[sortedRecords.length - 1].date.substring(5), w - paddingRight, h - 5);
 }
 
-// 类型占比环图
 function renderTypeChart() {
   var canvas = document.getElementById("typeChart");
   var c = getCanvasCtx(canvas);
@@ -609,11 +662,9 @@ function renderTypeChart() {
     return;
   }
   
-  // 修改圆心和半径计算逻辑，原 w/4 改为 w/2
   var cx = w/2, cy = h/2, r = Math.min(w, h)/2 - 20;
   var start = -Math.PI / 2;
   
-  // 健身
   var gymAngle = (gym / total) * Math.PI * 2;
   ctx.fillStyle = "#0ea5e9";
   ctx.beginPath();
@@ -623,7 +674,6 @@ function renderTypeChart() {
   ctx.fill();
   start += gymAngle;
   
-  // 游泳
   ctx.fillStyle = "#06b6d4";
   ctx.beginPath();
   ctx.moveTo(cx, cy);
@@ -631,7 +681,6 @@ function renderTypeChart() {
   ctx.closePath();
   ctx.fill();
   
-  // 内环
   ctx.fillStyle = "#1e293b";
   ctx.beginPath();
   ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2);
@@ -642,7 +691,6 @@ function renderTypeChart() {
   ctx.textAlign = "center";
   ctx.fillText(total + "人次", cx, cy + 5);
   
-  // 图例移到右上角
   ctx.font = "11px sans-serif";
   ctx.textAlign = "left";
   ctx.fillStyle = "#0ea5e9";
@@ -656,7 +704,6 @@ function renderTypeChart() {
   ctx.fillText("游泳 " + swim, w - 68, 47);
 }
 
-// 成本下降曲线
 function renderCostChart() {
   var canvas = document.getElementById("costChart");
   var c = getCanvasCtx(canvas);
@@ -670,13 +717,11 @@ function renderCostChart() {
     return;
   }
   
-  // 修改宽度计算逻辑
   var chartW = w - 40;
   var chartH = h - 40;
   var maxCost = config.totalPrice;
   var maxVisits = Math.max(records.length, 10);
   
-  // 坐标轴
   ctx.strokeStyle = "#334155";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -685,7 +730,6 @@ function renderCostChart() {
   ctx.lineTo(20 + chartW, 20 + chartH);
   ctx.stroke();
   
-  // 曲线
   ctx.strokeStyle = "#34d399";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -700,7 +744,6 @@ function renderCostChart() {
   }
   ctx.stroke();
   
-  // 当前点
   var currentX = 20 + (records.length / maxVisits) * chartW;
   var currentY = 20 + chartH - (config.totalPrice / records.length / maxCost) * chartH;
   ctx.fillStyle = "#34d399";
@@ -714,7 +757,6 @@ function renderCostChart() {
   ctx.fillText("单次成本曲线", w/2, h/2 - 5);
 }
 
-// 初始化
 window.onload = function() {
   loadData();
   compute();
