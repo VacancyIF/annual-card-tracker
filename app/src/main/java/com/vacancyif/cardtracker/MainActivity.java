@@ -3,6 +3,7 @@ package com.vacancyif.cardtracker;
 import android.app.Activity;
 import android.content.Intent; // 【修复】必须导入 Intent
 import android.net.Uri;        // 【修复】必须导入 Uri
+import android.webkit.WebResourceRequest; // 【修复】加上这个导入
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
