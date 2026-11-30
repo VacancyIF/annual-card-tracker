@@ -59,10 +59,11 @@ jobs:
       - name: Publish release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
+          # 【核心修改】使用每次自增的版本号作为 tag，迫使 API 更新时间
+          tag_name: v1.0.${{ github.run_number }}
+          name: Latest build v1.0.${{ github.run_number }}
           files: annual-card-tracker.apk
-          overwrite_files: true
+          # 因为 tag_name 变了，overwrite_files 其实不需要了，每次都发新的
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

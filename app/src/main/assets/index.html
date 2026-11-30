@@ -43,12 +43,8 @@
   .record-type{font-size:12px;color:#94a3b8;margin-top:2px}
   .del-btn{font-size:12px;color:#f87171;background:none;border:none;cursor:pointer;padding:4px 8px}
   
-  /* 图表容器 */
-  .chart-container{width:100%;height:180px;margin:8px 0;position:relative}
-  .chart-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .chart-row .chart-container{height:150px}
-  
-  /* 【核心修复】强制 canvas 撑满容器 */
+  /* 【图表优化】统一尺寸，垂直排列 */
+  .chart-container{width:100%;height:200px;margin:16px 0;position:relative}
   canvas { display: block; width: 100% !important; height: 100% !important; }
 
   .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
@@ -64,6 +60,11 @@
 </style>
 </head>
 <body>
+
+<!-- 更新提示横幅（默认隐藏） -->
+<div id="updateBanner" style="display:none; background:linear-gradient(135deg,#10b981,#059669); color:white; padding:12px; text-align:center; border-radius:12px; margin-bottom:16px; cursor:pointer; font-weight:600; box-shadow:0 4px 12px rgba(16,185,129,0.3);" onclick="openDownload()">
+  ⬇️ 发现新版本，点击下载更新
+</div>
 
 <div class="header">
   <h1>年卡统计</h1>
@@ -138,17 +139,15 @@
 
   <div class="card">
     <h2>统计图表</h2>
-    <!-- 替换了无意义的柱状图，改为累计打卡趋势图 -->
+    <!-- 统一比例与顺序排列 -->
     <div class="chart-container">
       <canvas id="trendChart"></canvas>
     </div>
-    <div class="chart-row">
-      <div class="chart-container">
-        <canvas id="typeChart"></canvas>
-      </div>
-      <div class="chart-container">
-        <canvas id="costChart"></canvas>
-      </div>
+    <div class="chart-container">
+      <canvas id="typeChart"></canvas>
+    </div>
+    <div class="chart-container">
+      <canvas id="costChart"></canvas>
     </div>
   </div>
 
@@ -162,7 +161,7 @@
   </div>
 </div>
 
-<!-- 设置页 -->
+<!-- 设置页 (保持不变) -->
 <div id="page-settings" class="page hidden">
   <div class="card">
     <h2>参数配置</h2>
@@ -178,8 +177,6 @@
       <label>有效期（月）</label>
       <input type="number" id="inputDuration" value="12" min="1">
     </div>
-    
-    <!-- 新增计划频率 -->
     <div class="form-row">
       <div class="form-group">
         <label>计划频率</label>
@@ -194,7 +191,6 @@
         <input type="number" id="inputPlanCount" value="3" min="1">
       </div>
     </div>
-
     <div class="form-group">
       <label>年卡总价（元）</label>
       <input type="number" id="inputTotalPrice" value="2000" min="0">
@@ -208,7 +204,7 @@
   <button class="btn btn-secondary" onclick="showHome()">返回首页</button>
 </div>
 
-<!-- 打卡弹窗 -->
+<!-- 弹窗 (保持不变) -->
 <div id="checkinModal" class="modal hidden">
   <div class="modal-content">
     <h3>新增打卡记录</h3>
@@ -231,7 +227,6 @@
   </div>
 </div>
 
-<!-- 确认弹窗 -->
 <div id="confirmModal" class="modal hidden">
   <div class="modal-content">
     <h3 id="confirmTitle">确认操作</h3>
@@ -250,8 +245,8 @@ var config = {
   name: "游泳健身年卡",
   startDate: "2026-01-01",
   durationMonths: 12,
-  planType: "weekly", // daily, weekly, monthly
-  planCount: 3,       // 每周/每月几次
+  planType: "weekly",
+  planCount: 3,
   totalPrice: 2000,
   singlePrice: 50
 };
@@ -261,34 +256,53 @@ var currentType = "gym";
 var modalType = "gym";
 var checkinCooldown = false;
 
-function parseDate(str) {
-  var parts = str.split("-");
-  return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+// ================= 检查更新逻辑 =================
+// ⚠️ 请修改为你自己的 GitHub 用户名和仓库名
+var GITHUB_USER = "VacancyIF"; 
+var GITHUB_REPO = "annual-card-tracker";
+
+function openDownload() {
+  var url = "https://github.com/" + GITHUB_USER + "/" + GITHUB_REPO + "/releases/latest/download/annual-card-tracker.apk";
+  // 尝试调用安卓端拦截跳出浏览器
+  window.open(url, "_system"); 
 }
 
-function formatDate(d) {
-  var y = d.getFullYear();
-  var m = String(d.getMonth() + 1).padStart(2, "0");
-  var day = String(d.getDate()).padStart(2, "0");
-  return y + "-" + m + "-" + day;
+function checkUpdate() {
+  // 缓存 1 小时，避免频繁请求 GitHub API 被限制
+  var lastCheck = localStorage.getItem("last_update_check");
+  var now = Date.now();
+  if (lastCheck && now - lastCheck < 1000 * 60 * 60) return;
+  
+  fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
+    .then(res => res.json())
+    .then(data => {
+      if (data.tag_name) {
+        var latestTag = data.tag_name; // 例如 "v1.0.25"
+        var localTag = localStorage.getItem("app_build_tag") || "";
+        
+        // 如果是首次使用，记下当前 Tag
+        if (localTag === "") {
+          localStorage.setItem("app_build_tag", latestTag);
+        } else if (latestTag !== localTag) {
+          // 发现新版本，显示横幅
+          document.getElementById("updateBanner").style.display = "block";
+        }
+      }
+      localStorage.setItem("last_update_check", now);
+    })
+    .catch(e => console.log("检查更新静默失败"));
 }
+// ================================================
 
-function daysDiff(a, b) {
-  var ms = b.getTime() - a.getTime();
-  return Math.floor(ms / (1000 * 60 * 60 * 24));
-}
-
-function getToday() {
-  var now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
+function parseDate(str) { var parts = str.split("-"); return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2])); }
+function formatDate(d) { var y = d.getFullYear(); var m = String(d.getMonth() + 1).padStart(2, "0"); var day = String(d.getDate()).padStart(2, "0"); return y + "-" + m + "-" + day; }
+function daysDiff(a, b) { var ms = b.getTime() - a.getTime(); return Math.floor(ms / (1000 * 60 * 60 * 24)); }
+function getToday() { var now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); }
 
 function loadData() {
   try {
     var savedConfig = localStorage.getItem("card_config");
-    if (savedConfig) {
-      config = Object.assign(config, JSON.parse(savedConfig));
-    }
+    if (savedConfig) config = Object.assign(config, JSON.parse(savedConfig));
     var savedRecords = localStorage.getItem("card_records");
     if (savedRecords) records = JSON.parse(savedRecords);
   } catch(e) {}
@@ -304,15 +318,9 @@ function loadData() {
   togglePlanCount();
 }
 
-// 控制计划频率输入框的显示隐藏
 function togglePlanCount() {
   var type = document.getElementById("inputPlanType").value;
-  var group = document.getElementById("planCountGroup");
-  if (type === "daily") {
-    group.style.display = "none";
-  } else {
-    group.style.display = "block";
-  }
+  document.getElementById("planCountGroup").style.display = (type === "daily") ? "none" : "block";
 }
 
 function saveSettings() {
@@ -325,17 +333,13 @@ function saveSettings() {
   config.singlePrice = parseFloat(document.getElementById("inputSinglePrice").value) || 0;
   
   localStorage.setItem("card_config", JSON.stringify(config));
-  compute();
-  renderRecords();
-  renderCharts();
-  showHome();
+  compute(); renderRecords(); renderCharts(); showHome();
 }
 
 function compute() {
   var today = getToday();
   var start = parseDate(config.startDate);
-  var end = new Date(start);
-  end.setMonth(end.getMonth() + config.durationMonths);
+  var end = new Date(start); end.setMonth(end.getMonth() + config.durationMonths);
   
   var totalDays = daysDiff(start, end);
   var passed = daysDiff(start, today);
@@ -361,27 +365,19 @@ function compute() {
   
   var visits = records.length;
   var personTimes = 0;
-  for (var i = 0; i < records.length; i++) {
-    personTimes += records[i].type === "both" ? 2 : 1;
-  }
+  for (var i = 0; i < records.length; i++) personTimes += records[i].type === "both" ? 2 : 1;
   
   document.getElementById("totalVisits").textContent = visits;
   document.getElementById("totalPersonTimes").textContent = personTimes;
   
-  // 【核心更新】预计全周期次数及单次成本计算
   var actualPer = visits > 0 ? config.totalPrice / visits : 0;
   var saved = personTimes * config.singlePrice - config.totalPrice;
   
-  // 计算剩余时间的计划频率
   var remainVisits = 0;
   if (remain > 0) {
-    if (config.planType === "daily") {
-      remainVisits = remain;
-    } else if (config.planType === "weekly") {
-      remainVisits = (remain / 7) * config.planCount;
-    } else if (config.planType === "monthly") {
-      remainVisits = (remain / 30.44) * config.planCount; // 30.44 是平均每月天数
-    }
+    if (config.planType === "daily") remainVisits = remain;
+    else if (config.planType === "weekly") remainVisits = (remain / 7) * config.planCount;
+    else if (config.planType === "monthly") remainVisits = (remain / 30.44) * config.planCount;
   }
   
   var estimatedVisits = Math.round(visits + remainVisits);
@@ -391,24 +387,19 @@ function compute() {
   document.getElementById("totalSaved").textContent = "¥" + Math.max(0, saved).toFixed(2);
   document.getElementById("estimatedVisits").textContent = estimatedVisits;
   document.getElementById("estimatedCostPer").textContent = "¥" + estimatedPer.toFixed(2);
-  
   document.getElementById("cardName").textContent = config.name;
 }
 
 function selectType(type) {
   currentType = type;
   var btns = document.querySelectorAll(".type-btn[data-type]");
-  for (var i = 0; i < btns.length; i++) {
-    btns[i].classList.toggle("active", btns[i].dataset.type === type);
-  }
+  for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i].dataset.type === type);
 }
 
 function selectModalType(type) {
   modalType = type;
   var btns = document.querySelectorAll(".type-btn[data-modal-type]");
-  for (var i = 0; i < btns.length; i++) {
-    btns[i].classList.toggle("active", btns[i].dataset.modalType === type);
-  }
+  for (var i = 0; i < btns.length; i++) btns[i].classList.toggle("active", btns[i].dataset.modalType === type);
 }
 
 function showCheckinModal() {
@@ -416,42 +407,23 @@ function showCheckinModal() {
   selectModalType(currentType);
   document.getElementById("checkinModal").classList.remove("hidden");
 }
-
-function hideCheckinModal() {
-  document.getElementById("checkinModal").classList.add("hidden");
-}
+function hideCheckinModal() { document.getElementById("checkinModal").classList.add("hidden"); }
 
 function doCheckin() {
   if (checkinCooldown) return;
-  
   var date = document.getElementById("checkinDate").value;
   if (!date) return;
-  
-  records.unshift({
-    date: date,
-    type: modalType,
-    time: Date.now()
-  });
-  
-  records.sort(function(a, b) {
-    return parseDate(b.date).getTime() - parseDate(a.date).getTime();
-  });
-  
+  records.unshift({ date: date, type: modalType, time: Date.now() });
+  records.sort(function(a, b) { return parseDate(b.date).getTime() - parseDate(a.date).getTime(); });
   localStorage.setItem("card_records", JSON.stringify(records));
   
   checkinCooldown = true;
   var btn = document.getElementById("confirmCheckinBtn");
-  btn.disabled = true;
-  btn.textContent = "已添加";
+  btn.disabled = true; btn.textContent = "已添加";
   
   setTimeout(function() {
-    checkinCooldown = false;
-    btn.disabled = false;
-    btn.textContent = "确认添加";
-    hideCheckinModal();
-    compute();
-    renderRecords();
-    renderCharts();
+    checkinCooldown = false; btn.disabled = false; btn.textContent = "确认添加";
+    hideCheckinModal(); compute(); renderRecords(); renderCharts();
   }, 1000);
 }
 
@@ -459,29 +431,17 @@ function deleteRecord(index) {
   showConfirm("删除记录", "确定要删除这条记录吗？", function() {
     records.splice(index, 1);
     localStorage.setItem("card_records", JSON.stringify(records));
-    compute();
-    renderRecords();
-    renderCharts();
+    compute(); renderRecords(); renderCharts();
   });
 }
 
 function renderRecords() {
   var list = document.getElementById("recordList");
-  if (records.length === 0) {
-    list.innerHTML = '<div style="text-align:center;color:#64748b;padding:20px">暂无记录</div>';
-    return;
-  }
-  
-  var html = "";
-  var typeText = {gym:"健身", swim:"游泳", both:"健身+游泳"};
+  if (records.length === 0) { list.innerHTML = '<div style="text-align:center;color:#64748b;padding:20px">暂无记录</div>'; return; }
+  var html = ""; var typeText = {gym:"健身", swim:"游泳", both:"健身+游泳"};
   for (var i = 0; i < Math.min(records.length, 20); i++) {
     var r = records[i];
-    html += '<div class="record-item">' +
-      '<div class="record-info">' + r.date +
-        '<div class="record-type">' + typeText[r.type] + '</div>' +
-      '</div>' +
-      '<button class="del-btn" onclick="deleteRecord(' + i + ')">删除</button>' +
-    '</div>';
+    html += '<div class="record-item"><div class="record-info">' + r.date + '<div class="record-type">' + typeText[r.type] + '</div></div><button class="del-btn" onclick="deleteRecord(' + i + ')">删除</button></div>';
   }
   list.innerHTML = html;
 }
@@ -492,25 +452,14 @@ function showConfirm(title, text, cb) {
   document.getElementById("confirmText").textContent = text;
   confirmCallback = cb;
   document.getElementById("confirmModal").classList.remove("hidden");
-  
-  document.getElementById("confirmBtn").onclick = function() {
-    hideConfirm();
-    if (confirmCallback) confirmCallback();
-  };
+  document.getElementById("confirmBtn").onclick = function() { hideConfirm(); if (confirmCallback) confirmCallback(); };
 }
-
-function hideConfirm() {
-  document.getElementById("confirmModal").classList.add("hidden");
-  confirmCallback = null;
-}
+function hideConfirm() { document.getElementById("confirmModal").classList.add("hidden"); confirmCallback = null; }
 
 function clearRecords() {
   showConfirm("清空记录", "确定要清空所有打卡记录吗？此操作不可恢复。", function() {
-    records = [];
-    localStorage.setItem("card_records", JSON.stringify(records));
-    compute();
-    renderRecords();
-    renderCharts();
+    records = []; localStorage.setItem("card_records", JSON.stringify(records));
+    compute(); renderRecords(); renderCharts();
   });
 }
 
@@ -518,251 +467,131 @@ function exportData() {
   var data = JSON.stringify({config: config, records: records}, null, 2);
   var blob = new Blob([data], {type: "application/json"});
   var url = URL.createObjectURL(blob);
-  var a = document.createElement("a");
-  a.href = url;
-  a.download = "年卡备份_" + formatDate(getToday()) + ".json";
-  a.click();
+  var a = document.createElement("a"); a.href = url; a.download = "年卡备份_" + formatDate(getToday()) + ".json"; a.click();
   URL.revokeObjectURL(url);
 }
 
-function showSettings() {
-  document.getElementById("page-home").classList.add("hidden");
-  document.getElementById("page-settings").classList.remove("hidden");
-}
+function showSettings() { document.getElementById("page-home").classList.add("hidden"); document.getElementById("page-settings").classList.remove("hidden"); }
+function showHome() { document.getElementById("page-settings").classList.add("hidden"); document.getElementById("page-home").classList.remove("hidden"); }
 
-function showHome() {
-  document.getElementById("page-settings").classList.add("hidden");
-  document.getElementById("page-home").classList.remove("hidden");
-}
+function renderCharts() { renderTrendChart(); renderTypeChart(); renderCostChart(); }
 
-function renderCharts() {
-  renderTrendChart();
-  renderTypeChart();
-  renderCostChart();
-}
-
-// 统一处理 canvas 尺寸和适配
 function getCanvasCtx(canvas) {
   var ctx = canvas.getContext("2d");
   var dpr = window.devicePixelRatio || 1;
   var rect = canvas.getBoundingClientRect();
-  
   var w = rect.width || canvas.parentElement.offsetWidth || 300;
   var h = rect.height || canvas.parentElement.offsetHeight || 200;
-  
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  
-  ctx.setTransform(1, 0, 0, 1, 0, 0); 
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, w, h);
-  
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
   return { ctx: ctx, w: w, h: h };
 }
 
-// 累计打卡趋势图 (替换原来的月度柱状图)
+// 累计打卡趋势图
 function renderTrendChart() {
-  var canvas = document.getElementById("trendChart");
-  var c = getCanvasCtx(canvas);
-  var ctx = c.ctx, w = c.w, h = c.h;
-  
-  if (records.length < 2) {
-    ctx.fillStyle = "#64748b";
-    ctx.font = "14px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("数据不足，多打几次卡试试", w/2, h/2);
-    return;
-  }
-
-  // 按照日期升序排列记录
+  var canvas = document.getElementById("trendChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
+  if (records.length < 2) { ctx.fillStyle = "#64748b"; ctx.font = "14px sans-serif"; ctx.textAlign = "center"; ctx.fillText("数据不足，多打几次卡试试", w/2, h/2); return; }
   var sortedRecords = [...records].sort((a, b) => new Date(a.date) - new Date(b.date));
-  
-  var startDate = new Date(sortedRecords[0].date);
-  var endDate = new Date(sortedRecords[sortedRecords.length - 1].date);
+  var startDate = new Date(sortedRecords[0].date); var endDate = new Date(sortedRecords[sortedRecords.length - 1].date);
   var totalDays = Math.max(1, (endDate - startDate) / (1000 * 60 * 60 * 24));
   
-  var paddingLeft = 30;
-  var paddingRight = 20;
-  var paddingTop = 20;
-  var paddingBottom = 20;
-  var chartW = w - paddingLeft - paddingRight;
-  var chartH = h - paddingTop - paddingBottom;
+  var paddingLeft = 40, paddingRight = 20, paddingTop = 20, paddingBottom = 30;
+  var chartW = w - paddingLeft - paddingRight; var chartH = h - paddingTop - paddingBottom;
   var maxVisits = sortedRecords.length;
-
-  // 绘制坐标轴
-  ctx.strokeStyle = "#334155";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(paddingLeft, paddingTop);
-  ctx.lineTo(paddingLeft, paddingTop + chartH);
-  ctx.lineTo(paddingLeft + chartW, paddingTop + chartH);
-  ctx.stroke();
-
-  // 绘制折线
-  ctx.strokeStyle = "#38bdf8";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
   
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.moveTo(paddingLeft, paddingTop); ctx.lineTo(paddingLeft, paddingTop + chartH); ctx.lineTo(paddingLeft + chartW, paddingTop + chartH); ctx.stroke();
+  
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
   for (var i = 0; i < sortedRecords.length; i++) {
-    var rDate = new Date(sortedRecords[i].date);
-    var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
-    var x = paddingLeft + (dayOffset / totalDays) * chartW;
-    // Y轴倒置，累计次数越多越高
-    var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
-    
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    var rDate = new Date(sortedRecords[i].date); var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
+    var x = paddingLeft + (dayOffset / totalDays) * chartW; var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   }
   ctx.stroke();
-
-  // 画点
+  
   ctx.fillStyle = "#34d399";
   for (var i = 0; i < sortedRecords.length; i++) {
-    var rDate = new Date(sortedRecords[i].date);
-    var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
-    var x = paddingLeft + (dayOffset / totalDays) * chartW;
-    var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
-    
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fill();
+    var rDate = new Date(sortedRecords[i].date); var dayOffset = (rDate - startDate) / (1000 * 60 * 60 * 24);
+    var x = paddingLeft + (dayOffset / totalDays) * chartW; var y = paddingTop + chartH - ((i + 1) / maxVisits) * chartH;
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
   }
-
-  // 标签
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("次数", 5, paddingTop + 10);
-  ctx.fillText(maxVisits, 5, paddingTop + 8);
-  ctx.fillText("0", 5, paddingTop + chartH);
+  
+  ctx.fillStyle = "#94a3b8"; ctx.font = "11px sans-serif";
+  ctx.textAlign = "center"; ctx.fillText("日期", w / 2, h - 5);
+  ctx.textAlign = "right"; ctx.fillText(sortedRecords[0].date.substring(5), paddingLeft + 15, paddingTop + chartH + 15);
+  ctx.fillText(sortedRecords[sortedRecords.length - 1].date.substring(5), paddingLeft + chartW, paddingTop + chartH + 15);
   
   ctx.textAlign = "right";
-  ctx.fillText(sortedRecords[0].date.substring(5), paddingLeft + 10, h - 5);
-  ctx.fillText(sortedRecords[sortedRecords.length - 1].date.substring(5), w - paddingRight, h - 5);
+  ctx.fillText(maxVisits, paddingLeft - 8, paddingTop + 8); ctx.fillText("0", paddingLeft - 8, paddingTop + chartH);
+  ctx.textAlign = "center"; ctx.fillText("累计次数", paddingLeft - 15, h / 2);
 }
 
+// 类型占比环图 (优化布局比例)
 function renderTypeChart() {
-  var canvas = document.getElementById("typeChart");
-  var c = getCanvasCtx(canvas);
-  var ctx = c.ctx, w = c.w, h = c.h;
-  
+  var canvas = document.getElementById("typeChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   var gym = 0, swim = 0;
-  for (var i = 0; i < records.length; i++) {
-    if (records[i].type === "gym") gym++;
-    else if (records[i].type === "swim") swim++;
-    else { gym++; swim++; }
-  }
-  
+  for (var i = 0; i < records.length; i++) { if (records[i].type === "gym") gym++; else if (records[i].type === "swim") swim++; else { gym++; swim++; } }
   var total = gym + swim;
-  if (total === 0) {
-    ctx.fillStyle = "#64748b";
-    ctx.font = "12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("暂无数据", w/2, h/2);
-    return;
-  }
+  if (total === 0) { ctx.fillStyle = "#64748b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText("暂无数据", w/2, h/2); return; }
   
-  var cx = w/2, cy = h/2, r = Math.min(w, h)/2 - 20;
+  // 由于全宽显示，把圆心往左偏，右侧放图例
+  var cx = w * 0.3; var cy = h / 2; var r = Math.min(w * 0.4, h) / 2 - 10;
   var start = -Math.PI / 2;
   
   var gymAngle = (gym / total) * Math.PI * 2;
-  ctx.fillStyle = "#0ea5e9";
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, r, start, start + gymAngle);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = "#0ea5e9"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, start, start + gymAngle); ctx.closePath(); ctx.fill();
   start += gymAngle;
   
-  ctx.fillStyle = "#06b6d4";
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.arc(cx, cy, r, start, start + (swim / total) * Math.PI * 2);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = "#06b6d4"; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, start, start + (swim / total) * Math.PI * 2); ctx.closePath(); ctx.fill();
   
-  ctx.fillStyle = "#1e293b";
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = "#1e293b"; ctx.beginPath(); ctx.arc(cx, cy, r * 0.6, 0, Math.PI * 2); ctx.fill();
   
-  ctx.fillStyle = "#e2e8f0";
-  ctx.font = "bold 14px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(total + "人次", cx, cy + 5);
+  ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center"; ctx.fillText(total + "人次", cx, cy + 5);
   
-  ctx.font = "11px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillStyle = "#0ea5e9";
-  ctx.fillRect(w - 80, 20, 8, 8);
-  ctx.fillStyle = "#94a3b8";
-  ctx.fillText("健身 " + gym, w - 68, 27);
+  // 右侧图例
+  var legendX = w * 0.6;
+  ctx.font = "13px sans-serif"; ctx.textAlign = "left";
+  ctx.fillStyle = "#0ea5e9"; ctx.fillRect(legendX, cy - 20, 10, 10);
+  ctx.fillStyle = "#94a3b8"; ctx.fillText("健身项目  " + gym + " 次", legendX + 16, cy - 10);
   
-  ctx.fillStyle = "#06b6d4";
-  ctx.fillRect(w - 80, 40, 8, 8);
-  ctx.fillStyle = "#94a3b8";
-  ctx.fillText("游泳 " + swim, w - 68, 47);
+  ctx.fillStyle = "#06b6d4"; ctx.fillRect(legendX, cy + 10, 10, 10);
+  ctx.fillStyle = "#94a3b8"; ctx.fillText("游泳项目  " + swim + " 次", legendX + 16, cy + 20);
 }
 
+// 成本下降曲线 (优化全宽展示)
 function renderCostChart() {
-  var canvas = document.getElementById("costChart");
-  var c = getCanvasCtx(canvas);
-  var ctx = c.ctx, w = c.w, h = c.h;
+  var canvas = document.getElementById("costChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
+  if (records.length < 2) { ctx.fillStyle = "#64748b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText("数据不足", w/2, h/2); return; }
   
-  if (records.length < 2) {
-    ctx.fillStyle = "#64748b";
-    ctx.font = "12px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("数据不足", w/2, h/2);
-    return;
-  }
+  var paddingLeft = 40, paddingRight = 20, paddingTop = 20, paddingBottom = 30;
+  var chartW = w - paddingLeft - paddingRight; var chartH = h - paddingTop - paddingBottom;
+  var maxCost = config.totalPrice; var maxVisits = Math.max(records.length + 5, 15);
   
-  var chartW = w - 40;
-  var chartH = h - 40;
-  var maxCost = config.totalPrice;
-  var maxVisits = Math.max(records.length, 10);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.moveTo(paddingLeft, paddingTop); ctx.lineTo(paddingLeft, paddingTop + chartH); ctx.lineTo(paddingLeft + chartW, paddingTop + chartH); ctx.stroke();
   
-  ctx.strokeStyle = "#334155";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(20, 20);
-  ctx.lineTo(20, 20 + chartH);
-  ctx.lineTo(20 + chartW, 20 + chartH);
-  ctx.stroke();
-  
-  ctx.strokeStyle = "#34d399";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2; ctx.beginPath();
   for (var n = 1; n <= maxVisits; n++) {
-    var cost = config.totalPrice / n;
-    var x = 20 + (n / maxVisits) * chartW;
-    var y = 20 + chartH - (cost / maxCost) * chartH;
-    
-    if (n === 1) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    var cost = config.totalPrice / n; var x = paddingLeft + (n / maxVisits) * chartW; var y = paddingTop + chartH - (cost / maxCost) * chartH;
+    if (n === 1) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   }
   ctx.stroke();
   
-  var currentX = 20 + (records.length / maxVisits) * chartW;
-  var currentY = 20 + chartH - (config.totalPrice / records.length / maxCost) * chartH;
-  ctx.fillStyle = "#34d399";
-  ctx.beginPath();
-  ctx.arc(currentX, currentY, 4, 0, Math.PI * 2);
-  ctx.fill();
+  var currentX = paddingLeft + (records.length / maxVisits) * chartW;
+  var currentY = paddingTop + chartH - (config.totalPrice / records.length / maxCost) * chartH;
+  ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(currentX, currentY, 5, 0, Math.PI * 2); ctx.fill();
   
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("单次成本曲线", w/2, h/2 - 5);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "11px sans-serif";
+  ctx.textAlign = "center"; ctx.fillText("打卡次数", w / 2, h - 5);
+  ctx.textAlign = "right"; ctx.fillText("0", paddingLeft - 8, paddingTop + chartH); ctx.fillText("¥" + maxCost, paddingLeft - 8, paddingTop + 8);
+  ctx.fillText("当前: ¥" + (config.totalPrice / records.length).toFixed(1), currentX - 10, currentY - 10);
+  ctx.textAlign = "center"; ctx.fillText("单次成本", paddingLeft - 15, h / 2);
 }
 
 window.onload = function() {
-  loadData();
-  compute();
-  renderRecords();
+  loadData(); compute(); renderRecords(); checkUpdate();
   setTimeout(renderCharts, 100);
-  
   window.addEventListener("resize", renderCharts);
 };
 </script>
