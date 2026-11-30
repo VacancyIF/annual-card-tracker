@@ -278,11 +278,10 @@ function openDownload() {
 
 // 强制手动检查更新
 function forceCheckUpdate() {
-  // 清除记录，强制重新请求
   localStorage.removeItem("last_update_check");
   localStorage.removeItem("ignored_tag");
   
-  alert("正在请求 GitHub API...\n请确保手机网络畅通。");
+  // alert("正在请求 GitHub API...\n请确保手机网络畅通。");
   
   var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
   
@@ -294,11 +293,9 @@ function forceCheckUpdate() {
     .then(data => {
       if (data.tag_name) {
         alert("请求成功！\n云端最新版本为: " + data.tag_name);
-        // 强行显示顶部横幅
         var banner = document.getElementById("updateBanner");
         banner.style.display = "block";
         banner.setAttribute("data-tag", data.tag_name);
-        // 切回首页让用户看绿条
         showHome();
       } else {
         alert("获取成功，但格式不对，可能没有 Release 标签。");

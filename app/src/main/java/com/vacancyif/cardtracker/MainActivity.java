@@ -1,10 +1,11 @@
 package com.vacancyif.cardtracker;
 
 import android.app.Activity;
-import android.content.Intent; // 【修复】必须导入 Intent
-import android.net.Uri;        // 【修复】必须导入 Uri
-import android.webkit.WebResourceRequest; // 【修复】加上这个导入
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -19,37 +20,68 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         
-        // 【优化】开启硬件加速，让图表和滑动更流畅
+        // 开启硬件加速
         webView.setLayerType(WebView.LAYER_TYPE_HARDWARE, null);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true); // 必须开启，否则 localStorage 无法保存数据
+        settings.setDomStorageEnabled(true); 
         settings.setAllowFileAccess(true);
         settings.setAllowFileAccessFromFileURLs(true);
-        
-        // 【修复】强制禁用缓存，确保每次更新 APK 后加载最新的 index.html
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE); 
+
+        // 【修复】必须加上这个，网页里的 alert() 弹窗才会显示
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+                // 处理网页里的 window.open 跳转
+                WebView.HitTestResult result = view.getHitTestResult();
+                String data = result.getExtra();
+                if (data != null) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(data));
+                        view.getContext().startActivity(intent);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+                return false;
+            }
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url = request.getUrl().toString();
-                // 如果网址是以 http 或 https 开头，说明是跳转下载（去 GitHub 下载 APK）
+                // 处理 http/https 跳转到外部浏览器（用于下载 APK）
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                         view.getContext().startActivity(intent);
-                        return true; // 拦截，交给系统浏览器处理
+                        return true; 
                     } catch (Exception e) {
                         e.printStackTrace();
                     }
                 }
-                return false; // 本地文件继续在 WebView 内加载
+                return false;
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        view.getContext().startActivity(intent);
+                        return true;
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+                return false;
             }
         });
 
-        // 【优化】在 url 后加上时间戳，彻底杜绝某些低端机型死认缓存的问题
         String url = "file:///android_asset/index.html?v=" + System.currentTimeMillis();
         webView.loadUrl(url);
         setContentView(webView);
