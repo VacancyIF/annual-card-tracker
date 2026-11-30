@@ -43,7 +43,6 @@
   .record-type{font-size:12px;color:#94a3b8;margin-top:2px}
   .del-btn{font-size:12px;color:#f87171;background:none;border:none;cursor:pointer;padding:4px 8px}
   
-  /* 图表容器统一比例 */
   .chart-container{width:100%;height:200px;margin:16px 0;position:relative}
   canvas { display: block; width: 100% !important; height: 100% !important; }
 
@@ -184,13 +183,11 @@
         <input type="number" id="inputPlanCount" value="3" min="1">
       </div>
     </div>
-    <!-- 新增：历史补录 -->
     <div class="form-group">
       <label>历史补录打卡（次）</label>
       <input type="number" id="inputPastVisits" value="0" min="0">
       <div style="font-size:12px;color:#64748b;margin-top:4px;">补录之前未记录的打卡，仅算入成本金额统计，不出现在下方图表中</div>
     </div>
-    
     <div class="form-group">
       <label>年卡总价（元）</label>
       <input type="number" id="inputTotalPrice" value="2000" min="0">
@@ -201,6 +198,14 @@
     </div>
     <button class="btn btn-primary" onclick="saveSettings()">保存配置</button>
   </div>
+
+  <!-- 【新增】手动检查更新区域 -->
+  <div class="card">
+    <h2>系统设置</h2>
+    <button class="btn btn-danger" style="margin-bottom:8px;" onclick="forceCheckUpdate()">强制检查更新</button>
+    <div style="font-size:12px;color:#64748b;text-align:center;">如果顶部没有绿条提示，可点此强制检查</div>
+  </div>
+
   <button class="btn btn-secondary" onclick="showHome()">返回首页</button>
 </div>
 
@@ -249,7 +254,7 @@ var config = {
   planCount: 3,
   totalPrice: 2000,
   singlePrice: 50,
-  pastVisits: 0 // 【新增】历史补录打卡次数
+  pastVisits: 0
 };
 
 var records = [];
@@ -260,57 +265,98 @@ var checkinCooldown = false;
 // ================= 检查更新与下载逻辑 =================
 var GITHUB_USER = "VacancyIF"; 
 var GITHUB_REPO = "annual-card-tracker";
-var API_DOMAIN = "https://api.okbianli.top"; // 专属加速域名
+var API_DOMAIN = "https://api.okbianli.top";
 
 function openDownload() {
   var latestTag = document.getElementById("updateBanner").getAttribute("data-tag");
   if (latestTag) {
-    // 记录用户已经点过下载的版本，下次不再重复打扰
     localStorage.setItem("ignored_tag", latestTag);
   }
-  // 下载默认走 Cloudflare 代理加速
   var url = API_DOMAIN + "/" + GITHUB_USER + "/" + GITHUB_REPO + "/releases/latest/download/annual-card-tracker.apk";
   window.open(url, "_system"); 
 }
 
-function showUpdateBanner(latestTag) {
-  var ignoredTag = localStorage.getItem("ignored_tag") || "";
-  if (latestTag !== ignoredTag) {
-    var banner = document.getElementById("updateBanner");
-    banner.style.display = "block";
-    banner.setAttribute("data-tag", latestTag);
-  }
+// 强制手动检查更新
+function forceCheckUpdate() {
+  // 清除记录，强制重新请求
+  localStorage.removeItem("last_update_check");
+  localStorage.removeItem("ignored_tag");
+  
+  alert("正在请求 GitHub API...\n请确保手机网络畅通。");
+  
+  var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
+  
+  fetch(apiUrl)
+    .then(res => {
+      if(!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    })
+    .then(data => {
+      if (data.tag_name) {
+        alert("请求成功！\n云端最新版本为: " + data.tag_name);
+        // 强行显示顶部横幅
+        var banner = document.getElementById("updateBanner");
+        banner.style.display = "block";
+        banner.setAttribute("data-tag", data.tag_name);
+        // 切回首页让用户看绿条
+        showHome();
+      } else {
+        alert("获取成功，但格式不对，可能没有 Release 标签。");
+      }
+    })
+    .catch(e => {
+      alert("代理请求失败！\n错误信息: " + e.message + "\n\n尝试直连 GitHub...");
+      fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
+        .then(res => res.json())
+        .then(data => {
+           if (data.tag_name) {
+              alert("直连成功！最新版本: " + data.tag_name);
+              showHome();
+           } else {
+              alert("直连返回异常，可能触发限流或无 Latest 标签。");
+           }
+        })
+        .catch(err => alert("直连 GitHub 也失败了，彻底断网。"));
+    });
 }
 
+// 自动检查更新 (静默)
 function checkUpdate() {
   var lastCheck = localStorage.getItem("last_update_check");
   var now = Date.now();
   if (lastCheck && now - lastCheck < 1000 * 60 * 60) return; // 1小时缓存
   
-  var controller = new AbortController();
-  var timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒超时
-
-  // 1. 首选专属代理（国内畅通）
   var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
   
-  fetch(apiUrl, { signal: controller.signal })
+  fetch(apiUrl)
     .then(res => res.json())
     .then(data => {
-      clearTimeout(timeoutId);
-      if (data.tag_name) showUpdateBanner(data.tag_name);
+      if (data.tag_name) {
+        var latestTag = data.tag_name; 
+        var ignoredTag = localStorage.getItem("ignored_tag") || "";
+        if (latestTag !== ignoredTag) {
+          var banner = document.getElementById("updateBanner");
+          banner.style.display = "block";
+          banner.setAttribute("data-tag", latestTag);
+        }
+      }
       localStorage.setItem("last_update_check", now);
     })
     .catch(e => {
-      clearTimeout(timeoutId);
-      console.log("代理请求失败，尝试直连 GitHub 兜底...");
-      
-      // 2. 兜底：尝试直连 GitHub（如果用户挂了梯子就能通）
+      // 静默尝试兜底
       fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
         .then(res => res.json())
         .then(data => {
-          if (data.tag_name) showUpdateBanner(data.tag_name);
-        })
-        .catch(err => console.log("直连 GitHub 也失败了，可能是网络不好"));
+          if (data.tag_name) {
+             var latestTag = data.tag_name; 
+             var ignoredTag = localStorage.getItem("ignored_tag") || "";
+             if (latestTag !== ignoredTag) {
+                var banner = document.getElementById("updateBanner");
+                banner.style.display = "block";
+                banner.setAttribute("data-tag", latestTag);
+             }
+          }
+        }).catch(err => {});
     });
 }
 // ================================================
@@ -333,7 +379,7 @@ function loadData() {
   document.getElementById("inputDuration").value = config.durationMonths;
   document.getElementById("inputPlanType").value = config.planType || "weekly";
   document.getElementById("inputPlanCount").value = config.planCount || 3;
-  document.getElementById("inputPastVisits").value = config.pastVisits || 0; // 读取补录次数
+  document.getElementById("inputPastVisits").value = config.pastVisits || 0;
   document.getElementById("inputTotalPrice").value = config.totalPrice;
   document.getElementById("inputSinglePrice").value = config.singlePrice;
   
@@ -351,7 +397,7 @@ function saveSettings() {
   config.durationMonths = parseInt(document.getElementById("inputDuration").value) || 12;
   config.planType = document.getElementById("inputPlanType").value;
   config.planCount = parseInt(document.getElementById("inputPlanCount").value) || 1;
-  config.pastVisits = parseInt(document.getElementById("inputPastVisits").value) || 0; // 保存补录次数
+  config.pastVisits = parseInt(document.getElementById("inputPastVisits").value) || 0;
   config.totalPrice = parseFloat(document.getElementById("inputTotalPrice").value) || 0;
   config.singlePrice = parseFloat(document.getElementById("inputSinglePrice").value) || 0;
   
@@ -386,9 +432,8 @@ function compute() {
   var progress = totalDays > 0 ? (Math.max(0, Math.min(1, passed / totalDays)) * 100) : 0;
   document.getElementById("progressBar").style.width = progress + "%";
   
-  // 【核心修改】统计时加上历史补录次数
   var visits = records.length + (config.pastVisits || 0);
-  var personTimes = (config.pastVisits || 0); // 历史补录默认算作 1 次/人次
+  var personTimes = (config.pastVisits || 0); 
   for (var i = 0; i < records.length; i++) {
     personTimes += records[i].type === "both" ? 2 : 1;
   }
@@ -513,7 +558,7 @@ function getCanvasCtx(canvas) {
   return { ctx: ctx, w: w, h: h };
 }
 
-// 累计打卡趋势图 (图表的底层依然用纯 records 渲染，不受历史补录干扰)
+// 累计打卡趋势图
 function renderTrendChart() {
   var canvas = document.getElementById("trendChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   if (records.length < 2) { ctx.fillStyle = "#64748b"; ctx.font = "14px sans-serif"; ctx.textAlign = "center"; ctx.fillText("数据不足，多打几次卡试试", w/2, h/2); return; }
@@ -553,7 +598,7 @@ function renderTrendChart() {
   ctx.textAlign = "center"; ctx.fillText("累计次数", paddingLeft - 15, h / 2);
 }
 
-// 类型占比环图 (只统计 records)
+// 类型占比环图
 function renderTypeChart() {
   var canvas = document.getElementById("typeChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   var gym = 0, swim = 0;
@@ -583,7 +628,7 @@ function renderTypeChart() {
   ctx.fillStyle = "#94a3b8"; ctx.fillText("游泳项目  " + swim + " 次", legendX + 16, cy + 20);
 }
 
-// 成本下降曲线 (用总的 visits 画当前点，但 X 轴还是按照当前记录数的曲线延展)
+// 成本下降曲线
 function renderCostChart() {
   var canvas = document.getElementById("costChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   if (records.length < 2) { ctx.fillStyle = "#64748b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText("数据不足", w/2, h/2); return; }
@@ -602,12 +647,10 @@ function renderCostChart() {
   }
   ctx.stroke();
   
-  // 绘制当前点（基于当前记录 + 历史补录的总和）
   var totalVisitsWithPast = records.length + (config.pastVisits || 0);
   var currentX = paddingLeft + (totalVisitsWithPast / maxVisits) * chartW;
   var currentY = paddingTop + chartH - (config.totalPrice / totalVisitsWithPast / maxCost) * chartH;
   
-  // 防止点位超出右侧
   if (currentX > paddingLeft + chartW) currentX = paddingLeft + chartW;
   
   ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(currentX, currentY, 5, 0, Math.PI * 2); ctx.fill();
