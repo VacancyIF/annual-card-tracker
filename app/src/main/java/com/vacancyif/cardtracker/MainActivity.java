@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowFileAccessFromFileURLs(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE); 
+        // 允许 WebView 加载混合内容，防止跨域被系统拦截
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
         // 【修复】必须加上这个，网页里的 alert() 弹窗才会显示
         webView.setWebChromeClient(new WebChromeClient() {
