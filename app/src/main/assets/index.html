@@ -43,7 +43,7 @@
   .record-type{font-size:12px;color:#94a3b8;margin-top:2px}
   .del-btn{font-size:12px;color:#f87171;background:none;border:none;cursor:pointer;padding:4px 8px}
   
-  /* 【图表优化】统一尺寸，垂直排列 */
+  /* 图表容器统一比例 */
   .chart-container{width:100%;height:200px;margin:16px 0;position:relative}
   canvas { display: block; width: 100% !important; height: 100% !important; }
 
@@ -139,16 +139,9 @@
 
   <div class="card">
     <h2>统计图表</h2>
-    <!-- 统一比例与顺序排列 -->
-    <div class="chart-container">
-      <canvas id="trendChart"></canvas>
-    </div>
-    <div class="chart-container">
-      <canvas id="typeChart"></canvas>
-    </div>
-    <div class="chart-container">
-      <canvas id="costChart"></canvas>
-    </div>
+    <div class="chart-container"><canvas id="trendChart"></canvas></div>
+    <div class="chart-container"><canvas id="typeChart"></canvas></div>
+    <div class="chart-container"><canvas id="costChart"></canvas></div>
   </div>
 
   <div class="card">
@@ -161,7 +154,7 @@
   </div>
 </div>
 
-<!-- 设置页 (保持不变) -->
+<!-- 设置页 -->
 <div id="page-settings" class="page hidden">
   <div class="card">
     <h2>参数配置</h2>
@@ -204,7 +197,7 @@
   <button class="btn btn-secondary" onclick="showHome()">返回首页</button>
 </div>
 
-<!-- 弹窗 (保持不变) -->
+<!-- 弹窗 -->
 <div id="checkinModal" class="modal hidden">
   <div class="modal-content">
     <h3>新增打卡记录</h3>
@@ -256,41 +249,61 @@ var currentType = "gym";
 var modalType = "gym";
 var checkinCooldown = false;
 
-// ================= 检查更新逻辑 =================
-// ⚠️ 请修改为你自己的 GitHub 用户名和仓库名
+// ================= 检查更新与下载逻辑 =================
 var GITHUB_USER = "VacancyIF"; 
 var GITHUB_REPO = "annual-card-tracker";
+var API_DOMAIN = "https://api.okbianli.top"; // 专属加速域名
 
 function openDownload() {
-  var url = "https://github.com/" + GITHUB_USER + "/" + GITHUB_REPO + "/releases/latest/download/annual-card-tracker.apk";
-  // 尝试调用安卓端拦截跳出浏览器
+  var latestTag = document.getElementById("updateBanner").getAttribute("data-tag");
+  if (latestTag) {
+    // 记录用户已经点过下载的版本，下次不再重复打扰
+    localStorage.setItem("ignored_tag", latestTag);
+  }
+  // 下载默认走 Cloudflare 代理加速
+  var url = API_DOMAIN + "/" + GITHUB_USER + "/" + GITHUB_REPO + "/releases/latest/download/annual-card-tracker.apk";
   window.open(url, "_system"); 
 }
 
+function showUpdateBanner(latestTag) {
+  var ignoredTag = localStorage.getItem("ignored_tag") || "";
+  if (latestTag !== ignoredTag) {
+    var banner = document.getElementById("updateBanner");
+    banner.style.display = "block";
+    banner.setAttribute("data-tag", latestTag);
+  }
+}
+
 function checkUpdate() {
-  // 缓存 1 小时，避免频繁请求 GitHub API 被限制
   var lastCheck = localStorage.getItem("last_update_check");
   var now = Date.now();
-  if (lastCheck && now - lastCheck < 1000 * 60 * 60) return;
+  if (lastCheck && now - lastCheck < 1000 * 60 * 60) return; // 1小时缓存
   
-  fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
+  var controller = new AbortController();
+  var timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒超时
+
+  // 1. 首选专属代理（国内畅通）
+  var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
+  
+  fetch(apiUrl, { signal: controller.signal })
     .then(res => res.json())
     .then(data => {
-      if (data.tag_name) {
-        var latestTag = data.tag_name; // 例如 "v1.0.25"
-        var localTag = localStorage.getItem("app_build_tag") || "";
-        
-        // 如果是首次使用，记下当前 Tag
-        if (localTag === "") {
-          localStorage.setItem("app_build_tag", latestTag);
-        } else if (latestTag !== localTag) {
-          // 发现新版本，显示横幅
-          document.getElementById("updateBanner").style.display = "block";
-        }
-      }
+      clearTimeout(timeoutId);
+      if (data.tag_name) showUpdateBanner(data.tag_name);
       localStorage.setItem("last_update_check", now);
     })
-    .catch(e => console.log("检查更新静默失败"));
+    .catch(e => {
+      clearTimeout(timeoutId);
+      console.log("代理请求失败，尝试直连 GitHub 兜底...");
+      
+      // 2. 兜底：尝试直连 GitHub（如果用户挂了梯子就能通）
+      fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.tag_name) showUpdateBanner(data.tag_name);
+        })
+        .catch(err => console.log("直连 GitHub 也失败了，可能是网络不好"));
+    });
 }
 // ================================================
 
@@ -527,7 +540,7 @@ function renderTrendChart() {
   ctx.textAlign = "center"; ctx.fillText("累计次数", paddingLeft - 15, h / 2);
 }
 
-// 类型占比环图 (优化布局比例)
+// 类型占比环图
 function renderTypeChart() {
   var canvas = document.getElementById("typeChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   var gym = 0, swim = 0;
@@ -535,7 +548,6 @@ function renderTypeChart() {
   var total = gym + swim;
   if (total === 0) { ctx.fillStyle = "#64748b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText("暂无数据", w/2, h/2); return; }
   
-  // 由于全宽显示，把圆心往左偏，右侧放图例
   var cx = w * 0.3; var cy = h / 2; var r = Math.min(w * 0.4, h) / 2 - 10;
   var start = -Math.PI / 2;
   
@@ -549,7 +561,6 @@ function renderTypeChart() {
   
   ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center"; ctx.fillText(total + "人次", cx, cy + 5);
   
-  // 右侧图例
   var legendX = w * 0.6;
   ctx.font = "13px sans-serif"; ctx.textAlign = "left";
   ctx.fillStyle = "#0ea5e9"; ctx.fillRect(legendX, cy - 20, 10, 10);
@@ -559,7 +570,7 @@ function renderTypeChart() {
   ctx.fillStyle = "#94a3b8"; ctx.fillText("游泳项目  " + swim + " 次", legendX + 16, cy + 20);
 }
 
-// 成本下降曲线 (优化全宽展示)
+// 成本下降曲线
 function renderCostChart() {
   var canvas = document.getElementById("costChart"); var c = getCanvasCtx(canvas); var ctx = c.ctx, w = c.w, h = c.h;
   if (records.length < 2) { ctx.fillStyle = "#64748b"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.fillText("数据不足", w/2, h/2); return; }
