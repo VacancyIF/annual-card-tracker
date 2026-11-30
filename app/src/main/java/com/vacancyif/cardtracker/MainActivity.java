@@ -84,7 +84,16 @@ public class MainActivity extends Activity {
             }
         });
 
-        String url = "file:///android_asset/index.html?v=" + System.currentTimeMillis();
+        // 获取本地 App 的真实版本号
+        String appVersion = "1.0.0";
+        try {
+            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        // 把真实版本号拼接到 url 后面传给网页
+        String url = "file:///android_asset/index.html?v=" + appVersion + "&t=" + System.currentTimeMillis();
         webView.loadUrl(url);
         setContentView(webView);
     }

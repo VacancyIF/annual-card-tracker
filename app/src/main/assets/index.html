@@ -199,11 +199,13 @@
     <button class="btn btn-primary" onclick="saveSettings()">保存配置</button>
   </div>
 
-  <!-- 【新增】手动检查更新区域 -->
+  <!-- 系统设置区域 -->
   <div class="card">
     <h2>系统设置</h2>
-    <button class="btn btn-danger" style="margin-bottom:8px;" onclick="forceCheckUpdate()">强制检查更新</button>
-    <div style="font-size:12px;color:#64748b;text-align:center;">如果顶部没有绿条提示，可点此强制检查</div>
+    <div style="font-size:14px; color:#94a3b8; margin-bottom:12px; text-align:center;">
+      当前版本：<span id="currentVersionDisplay" style="color:#38bdf8; font-weight:bold;">读取中...</span>
+    </div>
+    <button class="btn btn-secondary" style="margin-bottom:8px;" onclick="checkUpdate(true)">检查更新</button>
   </div>
 
   <button class="btn btn-secondary" onclick="showHome()">返回首页</button>
@@ -262,6 +264,19 @@ var currentType = "gym";
 var modalType = "gym";
 var checkinCooldown = false;
 
+// ================= 本地版本获取 =================
+var LOCAL_VERSION = "未知版本";
+var urlParams = new URLSearchParams(window.location.search);
+if (urlParams.has('v')) {
+    var rawV = urlParams.get('v');
+    // 兼容 build.yml 中打出的 tag 格式 "v1.0.x"
+    if (!rawV.startsWith("v")) {
+        LOCAL_VERSION = "v" + rawV;
+    } else {
+        LOCAL_VERSION = rawV;
+    }
+}
+
 // ================= 检查更新与下载逻辑 =================
 var GITHUB_USER = "VacancyIF"; 
 var GITHUB_REPO = "annual-card-tracker";
@@ -269,20 +284,15 @@ var API_DOMAIN = "https://api.okbianli.top";
 
 function openDownload() {
   var latestTag = document.getElementById("updateBanner").getAttribute("data-tag");
-  if (latestTag) {
-    localStorage.setItem("ignored_tag", latestTag);
-  }
   var url = API_DOMAIN + "/" + GITHUB_USER + "/" + GITHUB_REPO + "/releases/latest/download/annual-card-tracker.apk";
   window.open(url, "_system"); 
 }
 
-// 强制手动检查更新
-function forceCheckUpdate() {
-  localStorage.removeItem("last_update_check");
-  localStorage.removeItem("ignored_tag");
-  
-  // alert("正在请求 GitHub API...\n请确保手机网络畅通。");
-  
+function checkUpdate(isManual) {
+  if (isManual) {
+    alert("正在检查更新，当前本地版本: " + LOCAL_VERSION);
+  }
+
   var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
   
   fetch(apiUrl)
@@ -292,68 +302,38 @@ function forceCheckUpdate() {
     })
     .then(data => {
       if (data.tag_name) {
-        alert("请求成功！\n云端最新版本为: " + data.tag_name);
-        var banner = document.getElementById("updateBanner");
-        banner.style.display = "block";
-        banner.setAttribute("data-tag", data.tag_name);
-        showHome();
-      } else {
+        var latestTag = data.tag_name; // 例如 "v1.0.20"
+        
+        // 【核心逻辑】比对云端和本地版本
+        if (latestTag === LOCAL_VERSION) {
+          // 版本一致，已是最新
+          if (isManual) {
+            alert("当前已是最新版本！\n版本号: " + LOCAL_VERSION);
+          } else {
+             // 如果是自动检查且发现版本一致，顺便清空横幅（以防万一）
+             document.getElementById("updateBanner").style.display = "none";
+          }
+        } else {
+          // 版本不一致，说明有新版本
+          if (isManual) {
+            if (confirm("发现新版本！\n最新: " + latestTag + "\n当前: " + LOCAL_VERSION + "\n\n是否前往下载更新？")) {
+                openDownload();
+            }
+          } else {
+            // 自动检查，显示绿条横幅
+            var banner = document.getElementById("updateBanner");
+            banner.style.display = "block";
+            banner.setAttribute("data-tag", latestTag);
+          }
+        }
+      } else if (isManual) {
         alert("获取成功，但格式不对，可能没有 Release 标签。");
       }
     })
     .catch(e => {
-      alert("代理请求失败！\n错误信息: " + e.message + "\n\n尝试直连 GitHub...");
-      fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
-        .then(res => res.json())
-        .then(data => {
-           if (data.tag_name) {
-              alert("直连成功！最新版本: " + data.tag_name);
-              showHome();
-           } else {
-              alert("直连返回异常，可能触发限流或无 Latest 标签。");
-           }
-        })
-        .catch(err => alert("直连 GitHub 也失败了，彻底断网。"));
-    });
-}
-
-// 自动检查更新 (静默)
-function checkUpdate() {
-  var lastCheck = localStorage.getItem("last_update_check");
-  var now = Date.now();
-  if (lastCheck && now - lastCheck < 1000 * 60 * 60) return; // 1小时缓存
-  
-  var apiUrl = `${API_DOMAIN}/api/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`;
-  
-  fetch(apiUrl)
-    .then(res => res.json())
-    .then(data => {
-      if (data.tag_name) {
-        var latestTag = data.tag_name; 
-        var ignoredTag = localStorage.getItem("ignored_tag") || "";
-        if (latestTag !== ignoredTag) {
-          var banner = document.getElementById("updateBanner");
-          banner.style.display = "block";
-          banner.setAttribute("data-tag", latestTag);
-        }
+      if (isManual) {
+        alert("检查更新失败！请检查网络。\n错误信息: " + e.message);
       }
-      localStorage.setItem("last_update_check", now);
-    })
-    .catch(e => {
-      // 静默尝试兜底
-      fetch(`https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/releases/latest`)
-        .then(res => res.json())
-        .then(data => {
-          if (data.tag_name) {
-             var latestTag = data.tag_name; 
-             var ignoredTag = localStorage.getItem("ignored_tag") || "";
-             if (latestTag !== ignoredTag) {
-                var banner = document.getElementById("updateBanner");
-                banner.style.display = "block";
-                banner.setAttribute("data-tag", latestTag);
-             }
-          }
-        }).catch(err => {});
     });
 }
 // ================================================
@@ -364,6 +344,9 @@ function daysDiff(a, b) { var ms = b.getTime() - a.getTime(); return Math.floor(
 function getToday() { var now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); }
 
 function loadData() {
+  // 显示版本号
+  document.getElementById("currentVersionDisplay").textContent = LOCAL_VERSION;
+
   try {
     var savedConfig = localStorage.getItem("card_config");
     if (savedConfig) config = Object.assign(config, JSON.parse(savedConfig));
@@ -660,7 +643,7 @@ function renderCostChart() {
 }
 
 window.onload = function() {
-  loadData(); compute(); renderRecords(); checkUpdate();
+  loadData(); compute(); renderRecords(); checkUpdate(false);
   setTimeout(renderCharts, 100);
   window.addEventListener("resize", renderCharts);
 };
