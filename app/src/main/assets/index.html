@@ -503,7 +503,7 @@ function showConfirm(title, text, cb) {
   document.getElementById("confirmText").textContent = text;
   confirmCallback = cb;
   document.getElementById("confirmModal").classList.remove("hidden");
-  document.getElementById("confirmBtn").onclick = function() { hideConfirm(); if (confirmCallback) confirmCallback(); };
+  document.getElementById("confirmBtn").onclick = function() { let cb = confirmCallback; hideConfirm(); if (cb) cb(); };
 }
 function hideConfirm() { document.getElementById("confirmModal").classList.add("hidden"); confirmCallback = null; }
 
