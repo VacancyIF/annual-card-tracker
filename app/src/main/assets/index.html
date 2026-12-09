@@ -262,7 +262,6 @@ var config = {
 var records = [];
 var currentType = "gym";
 var modalType = "gym";
-var checkinCooldown = false;
 
 // ================= 本地版本获取 =================
 var LOCAL_VERSION = "未知版本";
@@ -456,26 +455,24 @@ function selectModalType(type) {
 function showCheckinModal() {
   document.getElementById("checkinDate").value = formatDate(getToday());
   selectModalType(currentType);
+  var btn = document.getElementById("confirmCheckinBtn");
+  btn.disabled = false;            // 每次打开都重置按钮
+  btn.textContent = "确认添加";
   document.getElementById("checkinModal").classList.remove("hidden");
 }
 function hideCheckinModal() { document.getElementById("checkinModal").classList.add("hidden"); }
 
 function doCheckin() {
-  if (checkinCooldown) return;
   var date = document.getElementById("checkinDate").value;
-  if (!date) return;
+  if (!date) { alert("请选择打卡日期"); return; }
   records.unshift({ date: date, type: modalType, time: Date.now() });
   records.sort(function(a, b) { return parseDate(b.date).getTime() - parseDate(a.date).getTime(); });
   localStorage.setItem("card_records", JSON.stringify(records));
-  
-  checkinCooldown = true;
-  var btn = document.getElementById("confirmCheckinBtn");
-  btn.disabled = true; btn.textContent = "已添加";
-  
-  setTimeout(function() {
-    checkinCooldown = false; btn.disabled = false; btn.textContent = "确认添加";
-    hideCheckinModal(); compute(); renderRecords(); renderCharts();
-  }, 1000);
+
+  hideCheckinModal();              // 立即关闭，不再等 setTimeout
+  compute();
+  renderRecords();
+  renderCharts();
 }
 
 function deleteRecord(index) {
@@ -490,7 +487,7 @@ function renderRecords() {
   var list = document.getElementById("recordList");
   if (records.length === 0) { list.innerHTML = '<div style="text-align:center;color:#64748b;padding:20px">暂无记录</div>'; return; }
   var html = ""; var typeText = {gym:"健身", swim:"游泳", both:"健身+游泳"};
-  for (var i = 0; i < Math.min(records.length, 20); i++) {
+  for (var i = 0; i < records.length; i++) {
     var r = records[i];
     html += '<div class="record-item"><div class="record-info">' + r.date + '<div class="record-type">' + typeText[r.type] + '</div></div><button class="del-btn" onclick="deleteRecord(' + i + ')">删除</button></div>';
   }
